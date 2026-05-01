@@ -1,0 +1,342 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>JSON Log Viewer</title>
+  <link rel="stylesheet" href="/assets/styles.css">
+</head>
+<body>
+<div class="container">
+  <div class="header">
+    <div>
+      <h1>📊 JSON Log Viewer</h1>
+      <p>Parse · Filter · Trace · Analyze</p>
+    </div>
+    <div class="header-actions">
+      <button class="icon-btn" id="darkBtn" onclick="toggleDark()">🌙 Dark</button>
+      <button class="icon-btn" id="wrapBtn" onclick="toggleWrap()">↔ Wrap</button>
+    </div>
+  </div>
+
+  <!-- ── File Browser ─────────────────────────────────────────────────────── -->
+  <div class="controls fb-section">
+    <div class="section-header" onclick="toggleSection('secFileBrowser', 'togFileBrowser')">
+      <span class="sh-title">📁 Browse Log Files</span>
+      <span class="sh-toggle" id="togFileBrowser">▼</span>
+    </div>
+    <div class="collapsible" id="secFileBrowser">
+      <div class="fb-bar">
+        <span class="fb-dir-label">Log directory:</span>
+        <span class="fb-dir-val" id="fb-log-dir">—</span>
+        <button class="btn-ghost fb-refresh-btn" onclick="FileBrowser.refresh()">↺ Refresh</button>
+        <span id="fb-stream-status" class="fb-stream-badge"></span>
+      </div>
+      <div class="fb-layout">
+        <div class="fb-col-folders">
+          <div class="fb-col-head">Folders</div>
+          <div class="fb-list" id="fb-folders">
+            <div class="fb-placeholder">Loading…</div>
+          </div>
+        </div>
+        <div class="fb-col-files">
+          <div class="fb-files-head">
+            <div class="fb-col-head" id="fb-files-title">Files</div>
+            <button class="fb-btn fb-btn--load" id="fb-load-all-btn" style="display:none"
+                    onclick="FileBrowser.loadAllFiles()">⬇ Load All</button>
+          </div>
+          <div class="fb-list" id="fb-files">
+            <div class="fb-placeholder fb-placeholder--muted">Select a folder</div>
+          </div>
+        </div>
+      </div>
+      <div id="fb-status" class="fb-status"></div>
+    </div>
+  </div>
+
+  <div class="controls">
+    <div class="section-header" onclick="toggleSection('secInput', 'togInput')">
+      <span class="sh-title">Log Input</span>
+      <span class="sh-toggle" id="togInput">▼</span>
+    </div>
+    <div class="collapsible" id="secInput" style="margin-bottom:12px">
+      <textarea id="logInput" rows="4" placeholder="Paste JSON logs here - one JSON object per line"></textarea>
+    </div>
+
+    <div class="section-header" onclick="toggleSection('secFilters', 'togFilters')">
+      <span class="sh-title">Quick Filters</span>
+      <span class="sh-toggle" id="togFilters">▼</span>
+    </div>
+    <div class="collapsible" id="secFilters">
+      <div class="quick-filters">
+        <div class="filter-group">
+          <label>Trace ID</label>
+          <input type="text" id="filterTraceId" placeholder="Search trace ID">
+        </div>
+        <div class="filter-group">
+          <label>Log Level</label>
+          <select id="filterLogLevel">
+            <option value="">All Levels</option>
+            <option value="DEBUG">DEBUG</option>
+            <option value="INFO">INFO</option>
+            <option value="WARN">WARN</option>
+            <option value="ERROR">ERROR</option>
+            <option value="FATAL">FATAL</option>
+          </select>
+        </div>
+        <div class="filter-group">
+          <label>Log Type</label>
+          <select id="filterLogType"><option value="">All Types</option></select>
+        </div>
+        <div class="filter-group">
+          <label>Log Category</label>
+          <select id="filterLogCategory"><option value="">All Categories</option></select>
+        </div>
+        <div class="filter-group">
+          <label>App Code</label>
+          <input type="text" id="filterAppCode" placeholder="e.g. PAYGATE">
+        </div>
+        <div class="filter-group">
+          <label>Search (all fields)</label>
+          <input type="text" id="searchContent" placeholder="Full-text search">
+        </div>
+      </div>
+      <div class="time-range">
+        <span class="time-range-label">Time Range</span>
+        <input type="datetime-local" id="timeFrom" title="From">
+        <span>→</span>
+        <input type="datetime-local" id="timeTo" title="To">
+        <button class="btn-ghost" onclick="clearTimeRange()">Clear</button>
+      </div>
+    </div>
+
+    <div class="ff-section">
+      <div class="ff-header">
+        <span class="ff-title">Field Filters</span>
+        <button class="btn-ghost" onclick="toggleAddFF()">+ Add Filter</button>
+        <button class="btn-ghost" onclick="clearAllFF()">Clear All</button>
+      </div>
+      <div class="filter-chips" id="filterChips">
+        <span class="ff-empty">No field filters active.</span>
+      </div>
+      <div class="add-ff-form" id="addFFForm">
+        <div class="ff-fg">
+          <label>Field</label>
+          <select id="ff_field" style="min-width:180px"></select>
+        </div>
+        <div class="ff-fg">
+          <label>Operator</label>
+          <select id="ff_op" onchange="updateFFValueVis()">
+            <option value="is">is</option>
+            <option value="is_not">is not</option>
+            <option value="contains">contains</option>
+            <option value="not_contains">not contains</option>
+            <option value="starts_with">starts with</option>
+            <option value="gt">greater than</option>
+            <option value="lt">less than</option>
+            <option value="gte">>= (gte)</option>
+            <option value="lte"><= (lte)</option>
+            <option value="exists">exists</option>
+            <option value="not_exists">not exists</option>
+          </select>
+        </div>
+        <div class="ff-fg" id="ff_val_wrap">
+          <label>Value</label>
+          <input type="text" id="ff_value" placeholder="Enter value" style="min-width:180px">
+        </div>
+        <div class="ff-fg" style="justify-content:flex-end">
+          <label>&nbsp;</label>
+          <div style="display:flex; gap:6px">
+            <button class="btn-primary" style="padding:6px 12px" onclick="addFF()">Add</button>
+            <button class="btn-ghost" style="padding:6px 12px" onclick="toggleAddFF()">Cancel</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="button-group">
+      <button class="btn-primary" onclick="parseAndDisplay()">🔍 Parse &amp; Display</button>
+      <button class="btn-ghost" onclick="openAllJsonModal()">JSON Only View</button>
+      <label for="fileInput" class="file-label">📁 Load File</label>
+      <input type="file" id="fileInput" accept=".txt,.log,.json,.jsonl" onchange="loadFile(event)">
+      <div class="export-wrap">
+        <button class="btn-green" onclick="toggleExportMenu()">💾 Export ▾</button>
+        <div class="export-menu" id="exportMenu">
+          <div class="export-item" onclick="doExport('jsonl')">📄 JSONL</div>
+          <div class="export-item" onclick="doExport('json')">🗂 JSON Array</div>
+          <div class="export-item" onclick="doExport('csv')">📊 CSV</div>
+        </div>
+      </div>
+      <button class="btn-red" onclick="clearAll()">🗑 Clear</button>
+    </div>
+  </div>
+
+  <div class="stats" id="statsBar">
+    <div class="stat"><span class="stat-label">Total</span><span class="stat-val" id="sTot">0</span></div>
+    <div class="stat-divider"></div>
+    <div class="stat"><span class="stat-label">Filtered</span><span class="stat-val" id="sFilt">0</span></div>
+    <div class="stat-divider"></div>
+    <div class="stat"><span class="stat-label">ERROR</span><span class="stat-val err" id="sErr">0</span></div>
+    <div class="stat"><span class="stat-label">WARN</span><span class="stat-val wrn" id="sWrn">0</span></div>
+    <div class="stat"><span class="stat-label">INFO</span><span class="stat-val inf" id="sInf">0</span></div>
+    <div class="stat"><span class="stat-label">DEBUG</span><span class="stat-val dbg" id="sDbg">0</span></div>
+    <div class="stat-divider"></div>
+    <div class="stat"><span class="stat-label">Time Span</span><span class="stat-val" id="sSpan" style="font-size:14px">-</span></div>
+    <div class="stat"><span class="stat-label">Parse Errors</span><span class="stat-val" id="sParseErr" style="font-size:14px;color:#d97706">0</span></div>
+  </div>
+
+  <div class="analysis" id="analysisPanel">
+    <div class="section-header" onclick="toggleAnalysisPanel()">
+      <span class="sh-title">Tracing Analysis</span>
+      <span class="sh-toggle" id="togAnalysis">▶</span>
+    </div>
+    <div class="collapsible collapsed" id="analysisBody">
+    <div class="analysis-head">
+      <div>
+        <h2>Tracing Analysis</h2>
+        <p>Timeline waterfall, app-to-app call graph, and error correlation by trace.</p>
+      </div>
+      <div class="trace-selection">
+        <select id="traceSelect" onchange="onTraceSelectChange()">
+          <option value="">Select trace</option>
+        </select>
+        <button class="btn-ghost" onclick="clearTraceSelection()">Clear Trace Focus</button>
+      </div>
+    </div>
+    <div class="analysis-grid">
+      <div class="panel">
+        <div class="panel-head">
+          <h3>Trace List</h3>
+          <span id="traceListMeta">0 traces</span>
+        </div>
+        <div class="panel-body">
+          <div class="trace-list" id="traceList"></div>
+        </div>
+      </div>
+      <div class="analysis-main">
+        <div class="panel">
+          <div class="panel-head">
+            <h3>Trace Timeline</h3>
+            <span id="timelineMeta">No trace selected</span>
+          </div>
+          <div class="panel-body">
+            <div id="timelineView"></div>
+          </div>
+        </div>
+        <div class="panel">
+          <div class="panel-head">
+            <h3>Call Graph</h3>
+            <span id="callGraphMeta">No trace selected</span>
+          </div>
+          <div class="panel-body">
+            <div class="call-graph" id="callGraphView"></div>
+          </div>
+        </div>
+        <div class="panel">
+          <div class="panel-head">
+            <h3>Error Correlation</h3>
+            <span id="errorMeta">Click an ERROR log to focus correlated context</span>
+          </div>
+          <div class="panel-body">
+            <div id="errorContextView"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+    </div>
+  </div>
+
+  <div class="toolbar" id="toolbar">
+    <div class="toolbar-left" id="sortLabel">Click a column header to sort</div>
+    <div class="toolbar-right">
+      <div class="col-wrap">
+        <button class="btn-ghost" onclick="toggleColDD()">⚙ Columns</button>
+        <div class="col-dropdown" id="colDD">
+          <label><input type="checkbox" checked onchange="toggleCol('cNum')"> #</label>
+          <label><input type="checkbox" checked onchange="toggleCol('cTime')"> Time</label>
+          <label><input type="checkbox" checked onchange="toggleCol('cLevel')"> Level</label>
+          <label><input type="checkbox" checked onchange="toggleCol('cType')"> Type</label>
+          <label><input type="checkbox" checked onchange="toggleCol('cCat')"> Category</label>
+          <label><input type="checkbox" checked onchange="toggleCol('cApp')"> App</label>
+          <label><input type="checkbox" checked onchange="toggleCol('cContent')"> Content</label>
+          <label><input type="checkbox" checked onchange="toggleCol('cDur')"> Duration</label>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="pager" id="pagerTop">
+    <div class="pager-info" id="pInfoTop">-</div>
+    <div class="pager-controls">
+      <div class="pager-size">
+        <label>Rows:</label>
+        <select id="pageSize" onchange="changePageSize()">
+          <option value="10">10</option>
+          <option value="25">25</option>
+          <option value="50" selected>50</option>
+          <option value="100">100</option>
+          <option value="500">500</option>
+          <option value="0">All</option>
+        </select>
+      </div>
+      <div class="pager-btns" id="pBtnsTop"></div>
+    </div>
+  </div>
+
+  <div class="table-wrap" id="tableWrap">
+    <div class="empty"><div class="empty-icon">📝</div><p>No logs loaded yet. Paste your logs above or load a file.</p></div>
+  </div>
+
+  <div class="pager" id="pagerBot">
+    <div class="pager-info" id="pInfoBot">-</div>
+    <div class="pager-controls">
+      <div class="jump">
+        <label>Go to:</label>
+        <input type="number" id="jumpInput" min="1" placeholder="Page" onkeypress="if(event.key==='Enter')doJump()">
+      </div>
+      <div class="pager-btns" id="pBtnsBot"></div>
+    </div>
+  </div>
+</div>
+
+<div class="json-modal" id="jsonModal" onclick="onJsonModalBackdrop(event)">
+  <div class="json-modal-card" role="dialog" aria-modal="true" aria-label="JSON only view">
+    <div class="json-modal-head">
+      <div>
+        <h3>JSON Only View</h3>
+        <span id="jsonModalMeta">-</span>
+      </div>
+      <button class="btn-ghost" onclick="closeJsonModal()">Close</button>
+    </div>
+    <div class="json-modal-tools">
+      <div class="json-modal-tabs">
+        <button class="json-tab active" id="jsonTabPretty" onclick="switchJsonModalTab('pretty')">Pretty</button>
+        <button class="json-tab" id="jsonTabRaw" onclick="switchJsonModalTab('raw')">Raw</button>
+      </div>
+      <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
+        <select id="jsonModalSort" onchange="onJsonModalSortChange()" style="width:auto; font-size:12px; padding:6px 8px;">
+          <option value="time_desc">Time Desc</option>
+          <option value="time_asc">Time Asc</option>
+        </select>
+        <input type="text" id="jsonModalSearch" placeholder="Search in JSON" oninput="onJsonModalSearchInput()" onkeydown="if(event.key==='Enter'){event.preventDefault(); event.shiftKey ? jsonModalSearchPrev() : jsonModalSearchNext();}" style="min-width:220px; font-size:12px; padding:6px 8px;">
+        <button class="btn-ghost" onclick="jsonModalSearchPrev()">↑</button>
+        <button class="btn-ghost" onclick="jsonModalSearchNext()">↓</button>
+        <span id="jsonModalSearchMeta" style="font-size:11px; color:var(--text-3); min-width:64px; text-align:center;">0/0</span>
+        <button class="btn-ghost" id="jsonModalSmartBtn" onclick="toggleSmartJsonView()"></button>
+        <button class="btn-ghost" onclick="toggleJsonModalWrap()">Wrap</button>
+        <button class="btn-ghost" onclick="copyJsonModalContent()">Copy</button>
+      </div>
+    </div>
+    <div class="json-modal-body">
+      <pre class="json-modal-pre wrap" id="jsonModalPre"><code id="jsonModalCode"></code></pre>
+    </div>
+  </div>
+</div>
+
+<script src="/assets/app.js"></script>
+<script src="/assets/fileBrowser.js"></script>
+</body>
+</html>
+
+
+
